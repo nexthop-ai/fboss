@@ -390,8 +390,14 @@ class AgentQueuePerHostTest : public AgentHwTest {
      * implemented as a state observer which would update resolved neighbors
      * with classIDs.
      */
+<<<<<<< HEAD
     // Compose on the in-progress state so a LookupClassUpdater class-ID
     // update queued in the same batch is not dropped.
+||||||| parent of 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
+    applyNewState([this](std::shared_ptr<SwitchState> /*in*/) {
+      auto state = this->addNeighbors<folly::IPAddressV4>(getProgrammedState());
+=======
+>>>>>>> 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
     applyNewState([this](const std::shared_ptr<SwitchState>& in) {
       auto state = this->addNeighbors<folly::IPAddressV4>(in);
       state = this->addNeighbors<folly::IPAddressV6>(state);
@@ -403,6 +409,16 @@ class AgentQueuePerHostTest : public AgentHwTest {
     if (blockNeighbor) {
       setMacAddrsToBlock();
     }
+<<<<<<< HEAD
+||||||| parent of 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
+    applyNewState([this, blockNeighbor](std::shared_ptr<SwitchState> /*in*/) {
+      auto state = this->updateClassID<folly::IPAddressV4>(
+          getProgrammedState(), blockNeighbor);
+=======
+    // Build on `in`: getProgrammedState() is still the pre batch state, so
+    // rebuilding from it drops the MAC entry classIDs LookupClassUpdater
+    // queued for the neighbors resolved above if they coalesce into this batch.
+>>>>>>> 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
     applyNewState([this,
                    blockNeighbor](const std::shared_ptr<SwitchState>& in) {
       auto state = this->updateClassID<folly::IPAddressV4>(in, blockNeighbor);

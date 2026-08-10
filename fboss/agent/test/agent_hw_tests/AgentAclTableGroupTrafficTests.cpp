@@ -204,6 +204,7 @@ class AgentAclTableGroupTrafficTest : public AgentHwTest {
 
   template <typename AddrT>
   void addResolvedNeighborWithClassID() {
+<<<<<<< HEAD
     // Compose on the in-progress state. Cloning getProgrammedState() drops a
     // LookupClassUpdater class-ID update queued in the same batch, so the FDB
     // metadata write never reaches hardware and the looped packet misses the
@@ -211,7 +212,27 @@ class AgentAclTableGroupTrafficTest : public AgentHwTest {
     applyNewState([this](const std::shared_ptr<SwitchState>& in) {
       auto state1 = addNeighbors<AddrT>(in);
       return resolveNeighbors<AddrT>(state1);
+||||||| parent of 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
+    applyNewState([this](std::shared_ptr<SwitchState> /*in*/) {
+      auto state1 = addNeighbors<AddrT>(this->getProgrammedState());
+      auto state2 = resolveNeighbors<AddrT>(state1);
+      return state2;
+=======
+    applyNewState([this](const std::shared_ptr<SwitchState>& in) {
+      auto state1 = addNeighbors<AddrT>(in);
+      auto state2 = resolveNeighbors<AddrT>(state1);
+      return state2;
+>>>>>>> 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
     });
+<<<<<<< HEAD
+||||||| parent of 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
+    applyNewState([this](std::shared_ptr<SwitchState> /*in*/) {
+      return updateClassID<AddrT>(this->getProgrammedState());
+=======
+    // Build on `in`: getProgrammedState() is still the pre batch state, so
+    // rebuilding from it drops the MAC entry classIDs LookupClassUpdater
+    // queued for the neighbors resolved above if they coalesce into this batch.
+>>>>>>> 9b2c00bed9 (Fix queue per host classID race in ACL table group traffic tests)
     applyNewState([this](const std::shared_ptr<SwitchState>& in) {
       return updateClassID<AddrT>(in);
     });
