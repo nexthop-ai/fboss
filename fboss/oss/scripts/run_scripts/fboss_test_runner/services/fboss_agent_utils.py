@@ -26,6 +26,7 @@ FBOSS_WARMBOOT_DIR = f"{FBOSS_AGENT_VOLATILE_STATE_DIR}/warm_boot"
 
 _HW_AGENT_SERVICE_OSS = "fboss_hw_agent_oss@"
 
+<<<<<<< HEAD
 HW_AGENT_TEST_SERVICE_PREFIXES = (
     _HW_AGENT_SERVICE_FOR_TESTING,
     _HW_AGENT_SERVICE_OSS,
@@ -34,6 +35,12 @@ _ALL_HW_AGENT_SERVICE_PREFIXES = (
     HW_AGENT_SERVICE_PROD,
     *HW_AGENT_TEST_SERVICE_PREFIXES,
 )
+||||||| parent of 02c5cf559e (Raise MemoryMax to 8G for FBOSS services and test-runner agents)
+=======
+# Match the production fboss_sw_agent.service (MemoryMax=8G). The hw agent
+# runs uncapped here: route scale tests take it past 5G on warm boot.
+_AGENT_MEMORY_MAX = "8G"
+>>>>>>> 02c5cf559e (Raise MemoryMax to 8G for FBOSS services and test-runner agents)
 
 
 def agent_can_warm_boot_file_path(switch_index: int | None = None) -> str:
@@ -387,6 +394,7 @@ def _setup_sw_agent_service(
             description="FBOSS SW Agent Service",
             exec_start_cmd=sw_agent_service_cmd,
             syslog_identifier=sw_agent_service_name,
+            memory_max=_AGENT_MEMORY_MAX,
         ),
     )
     subprocess.run(f"systemctl enable {unit_file_path}", shell=True)
