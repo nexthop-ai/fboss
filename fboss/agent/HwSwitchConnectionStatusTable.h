@@ -34,9 +34,18 @@ class HwSwitchConnectionStatusTable {
       SwSwitch* sw,
       ExitForWarmBootFn exitForWarmBoot = nullptr);
   void connected(SwitchID switchId);
+<<<<<<< HEAD
   // gracefulExit: the HwSwitch sent a graceful exit notification, i.e. it is
   // being stopped for warm boot rather than having crashed.
   bool disconnected(SwitchID switchId, bool gracefulExit = false);
+||||||| parent of 14762bc062 (Warm boot sw_agent on a graceful hw_agent exit instead of forcing a cold boot)
+  bool disconnected(SwitchID switchId);
+=======
+  // Connection lost without an exit notification, i.e. the HwSwitch crashed.
+  bool disconnected(SwitchID switchId);
+  // The HwSwitch notified a graceful exit and saved its warm boot state.
+  bool gracefullyExited(SwitchID switchId);
+>>>>>>> 14762bc062 (Warm boot sw_agent on a graceful hw_agent exit instead of forcing a cold boot)
   // Blocks until at least numSwitches are connected. One is enough for a
   // caller that just needs somewhere to send to. A caller that fans an update
   // out to every switch has to ask for all of them, because a switch that has

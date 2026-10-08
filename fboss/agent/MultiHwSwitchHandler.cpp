@@ -405,7 +405,16 @@ void MultiHwSwitchHandler::notifyHwSwitchDisconnected(
     throw FbossError("No hw switch syncer for switch id: ", switchId);
   }
 
+<<<<<<< HEAD
   if (connectionStatusTable_.disconnected(SwitchID(switchId), gracefulExit)) {
+||||||| parent of 14762bc062 (Warm boot sw_agent on a graceful hw_agent exit instead of forcing a cold boot)
+  if (connectionStatusTable_.disconnected(SwitchID(switchId))) {
+=======
+  auto removed = gracefulExit
+      ? connectionStatusTable_.gracefullyExited(SwitchID(switchId))
+      : connectionStatusTable_.disconnected(SwitchID(switchId));
+  if (removed) {
+>>>>>>> 14762bc062 (Warm boot sw_agent on a graceful hw_agent exit instead of forcing a cold boot)
     // cancel any pending long poll request
     iter->second->notifyHwSwitchDisconnected();
     if (!gracefulExit) {
