@@ -198,6 +198,7 @@ TEST_F(MacTableUtilsTest, VerifyRemoveClassIDForAbsentEntry) {
   verifyRemoveClassIDHelper(state, false /* macPresent */);
 }
 
+<<<<<<< HEAD
 TEST_F(MacTableUtilsTest, RemoveUnconfiguredEntriesForPort) {
   auto state = MacTableUtils::removeUnconfiguredEntriesForPort(
       stateWithPortMacs(), PortDescriptor(kPort1));
@@ -346,6 +347,54 @@ TEST_F(MacTableUtilsTest, ExceedsMacLimit) {
   // A MAC already on the port doesn't add to the count
   EXPECT_FALSE(
       MacTableUtils::exceedsMacLimit(state, port, VlanID(1), kStatic, 3));
+||||||| parent of 345bd8a4f8 (Ignore a queued MAC update for a VLAN that no longer exists)
+=======
+TEST_F(MacTableUtilsTest, VerifyUpdateMacTableForRemovedVlan) {
+  auto state = testStateA();
+  L2Entry l2Entry(
+      kMacAddress(),
+      VlanID(4000),
+      PortDescriptor(kPortID()),
+      L2Entry::L2EntryType::L2_ENTRY_TYPE_VALIDATED);
+  ASSERT_EQ(state->getVlans()->getNodeIf(VlanID(4000)), nullptr);
+  EXPECT_EQ(
+      MacTableUtils::updateMacTable(
+          state, l2Entry, L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_ADD),
+      state);
+  EXPECT_EQ(
+      MacTableUtils::updateMacTable(
+          state, l2Entry, L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_DELETE),
+      state);
+}
+
+TEST_F(MacTableUtilsTest, VerifyStaticEntryForRemovedVlan) {
+  auto state = testStateA();
+  ASSERT_EQ(state->getVlans()->getNodeIf(VlanID(4000)), nullptr);
+  EXPECT_EQ(
+      MacTableUtils::updateOrAddStaticEntryIfNbrExists(
+          state, VlanID(4000), kMacAddress()),
+      state);
+  EXPECT_EQ(
+      MacTableUtils::updateOrAddStaticEntry(
+          state, PortDescriptor(kPortID()), VlanID(4000), kMacAddress()),
+      state);
+  EXPECT_EQ(
+      MacTableUtils::removeEntry(state, VlanID(4000), kMacAddress()), state);
+}
+
+TEST_F(MacTableUtilsTest, VerifyClassIDForRemovedVlan) {
+  auto state = testStateA();
+  ASSERT_EQ(state->getVlans()->getNodeIf(VlanID(4000)), nullptr);
+  auto macEntry =
+      std::make_shared<MacEntry>(kMacAddress(), PortDescriptor(kPortID()));
+  EXPECT_EQ(
+      MacTableUtils::updateOrAddEntryWithClassID(
+          state, VlanID(4000), macEntry, kClassID()),
+      state);
+  EXPECT_EQ(
+      MacTableUtils::removeClassIDForEntry(state, VlanID(4000), macEntry),
+      state);
+>>>>>>> 345bd8a4f8 (Ignore a queued MAC update for a VLAN that no longer exists)
 }
 
 } // namespace facebook::fboss
