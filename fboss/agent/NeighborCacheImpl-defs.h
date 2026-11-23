@@ -317,11 +317,11 @@ SwSwitch::StateUpdateFn NeighborCacheImpl<NTable>::getUpdateFnToProgramEntry(
 >>>>>>> 158074b4bf (Capture SwSwitch by value in neighbor-cache state-update lambdas)
       auto vlanID = intfNew->getVlanID();
       if (ncachehelpers::isReachable(newNode) &&
-          exceedsMacLimit(state, fields.port, vlanID, fields.mac)) {
+          exceedsMacLimit(sw, state, fields.port, vlanID, fields.mac)) {
         XLOG(ERR) << "Neighbor " << fields.ip.str() << " would take "
                   << MacTableUtils::describePort(state, fields.port)
                   << " over its MAC limit, error-disabling it";
-        sw_->stats()->l2LearnPortLimitErrorDisable();
+        sw->stats()->l2LearnPortLimitErrorDisable();
         return MacTableUtils::errorDisablePortForMacLimit(state, fields.port);
       }
       if (!node) {
@@ -671,12 +671,13 @@ NeighborCacheEntry<NTable>* NeighborCacheImpl<NTable>::addOrUpdateEntryInternal(
 
 template <typename NTable>
 bool NeighborCacheImpl<NTable>::exceedsMacLimit(
+    SwSwitch* sw,
     const std::shared_ptr<SwitchState>& state,
     const PortDescriptor& port,
     VlanID vlanID,
-    folly::MacAddress mac) const {
+    folly::MacAddress mac) {
   auto limit = MacTableUtils::getMaxL2EntriesPerPort(
-      state, port, *sw_->getScopeResolver());
+      state, port, *sw->getScopeResolver());
   return limit &&
       MacTableUtils::exceedsMacLimit(state, port, vlanID, mac, *limit);
 }
