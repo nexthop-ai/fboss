@@ -432,6 +432,21 @@ class InstallSysDepsCmd(ProjectCmdBase):
             default=None,
         )
 
+    @staticmethod
+    def _rpms_installed(packages: list[str]) -> bool:
+        # dnf refreshes repo metadata before it can tell that everything is
+        # already installed, so check the local rpm database first.
+        # --whatprovides also matches provides (e.g. pkgconfig(foo)), like dnf.
+        try:
+            proc = subprocess.run(
+                ["rpm", "-q", "--whatprovides"] + packages,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return False
+        return proc.returncode == 0
+
     def run_project_cmd(self, args, loader, manifest):
         if args.recursive:
             projects = loader.manifests_in_dependency_order()
@@ -475,7 +490,7 @@ class InstallSysDepsCmd(ProjectCmdBase):
         sudo_cmd = ["sudo"] if shutil.which("sudo") else []
         if manager == "rpm":
             packages = sorted(set(all_packages["rpm"]))
-            if packages:
+            if packages and (rebuild_ctx_gen or not self._rpms_installed(packages)):
                 cmd_argss.append(
                     sudo_cmd + ["dnf", "install", "-y", "--skip-broken"] + packages
                 )
