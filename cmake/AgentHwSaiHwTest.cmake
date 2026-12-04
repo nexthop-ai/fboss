@@ -226,6 +226,12 @@ add_library(agent_hw_test_thrift_handler
   fboss/agent/hw/sai/hw_test/HwTestArsFlowletThriftHandler.cpp
 )
 
+set_target_properties(agent_hw_test_thrift_handler PROPERTIES COMPILE_FLAGS
+  "-DSAI_VER_MAJOR=${SAI_VER_MAJOR} \
+  -DSAI_VER_MINOR=${SAI_VER_MINOR}  \
+  -DSAI_VER_RELEASE=${SAI_VER_RELEASE}"
+)
+
 target_link_libraries(agent_hw_test_thrift_handler
   agent_features
   hw_switch
