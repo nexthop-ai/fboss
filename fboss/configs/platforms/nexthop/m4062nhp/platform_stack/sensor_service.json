@@ -668,6 +668,14 @@
           "thresholds": {
             "lowerCriticalVal": 1000
           }
+        },
+        {
+          "name": "PSU1_ALERT_L",
+          "sysfsPath": "/run/devmap/sensors/PSU_PRESENT/psu1_alert_l",
+          "type": 6,
+          "thresholds": {
+            "minAlarmVal": 1
+          }
         }
       ]
     },
@@ -771,6 +779,14 @@
           "type": 4,
           "thresholds": {
             "lowerCriticalVal": 1000
+          }
+        },
+        {
+          "name": "PSU2_ALERT_L",
+          "sysfsPath": "/run/devmap/sensors/PSU_PRESENT/psu2_alert_l",
+          "type": 6,
+          "thresholds": {
+            "minAlarmVal": 1
           }
         }
       ]
@@ -876,6 +892,14 @@
           "thresholds": {
             "lowerCriticalVal": 1000
           }
+        },
+        {
+          "name": "PSU3_ALERT_L",
+          "sysfsPath": "/run/devmap/sensors/PSU_PRESENT/psu3_alert_l",
+          "type": 6,
+          "thresholds": {
+            "minAlarmVal": 1
+          }
         }
       ]
     },
@@ -979,6 +1003,14 @@
           "type": 4,
           "thresholds": {
             "lowerCriticalVal": 1000
+          }
+        },
+        {
+          "name": "PSU4_ALERT_L",
+          "sysfsPath": "/run/devmap/sensors/PSU_PRESENT/psu4_alert_l",
+          "type": 6,
+          "thresholds": {
+            "minAlarmVal": 1
           }
         }
       ]
