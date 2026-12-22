@@ -59,6 +59,10 @@ struct AqmThresholdsConfig {
  */
 constexpr int kWredDropErrorPct{10};
 
+// A packet that arrives when the queue is exactly at the ECN threshold may
+// not be marked: e.g. TH6 marks only above it.
+constexpr int kEcnThresholdBoundaryPkts = 1;
+
 int wredDropDeviation(int expectedDroppedPkts) {
   return kWredDropErrorPct * expectedDroppedPkts / 100;
 }
@@ -95,7 +99,9 @@ void verifyEcnMarkedPacketCount(
   uint64_t deltaOutPackets = after.outPackets - before.outPackets;
   XLOG(DBG0) << "Delta ECN marked pkts: " << deltaEcnMarkedPackets
              << ", delta out packets: " << deltaOutPackets;
-  EXPECT_GE(after.outEcnCounter, before.outEcnCounter + expectedMarkedPkts);
+  EXPECT_GE(
+      after.outEcnCounter + kEcnThresholdBoundaryPkts,
+      before.outEcnCounter + expectedMarkedPkts);
   EXPECT_GT(after.outPackets, before.outPackets + deltaEcnMarkedPackets);
 }
 
@@ -511,19 +517,22 @@ class AgentAqmTest : public AgentHwTest {
     // (Chenab: 12288B; 1B on Broadcom), so it can start marking up to one step
     // above roundedBufferThreshold, leaving that gap's worth of packets
     // unmarked. Allow that shortfall, converted from bytes to packets via
-    // effectiveBytesPerPacket. Only the queue-fill (no-drop) case needs it.
-    const int markedCountBoundaryTolerance = maxQueueFillLevel > 0
-        ? static_cast<int>(asic->getThresholdGranularity()) /
-            effectiveBytesPerPacket
-        : 0;
+    // effectiveBytesPerPacket. Only the queue-fill (no-drop) case needs that
+    // part; the threshold-boundary packet is allowed in every case.
+    const int markedCountBoundaryTolerance = kEcnThresholdBoundaryPkts +
+        (maxQueueFillLevel > 0
+             ? static_cast<int>(asic->getThresholdGranularity()) /
+                 effectiveBytesPerPacket
+             : 0);
 
     // Send enough packets such that the queue gets filled up to the
     // configured ECN/WRED threshold, then send a fixed number of
     // additional packets to get marked / dropped.
     auto ceilFn = [](int a, int b) -> int { return a / b + (a % b != 0); };
+    const int thresholdPackets =
+        ceilFn(roundedBufferThreshold, effectiveBytesPerPacket);
     int numPacketsToSend =
-        ceilFn(roundedBufferThreshold, effectiveBytesPerPacket) +
-        expectedMarkedOrDroppedPacketCount;
+        thresholdPackets + expectedMarkedOrDroppedPacketCount;
 
     auto setup = [&]() {
       cfg::SwitchConfig config{getSw()->getConfig()};
@@ -586,11 +595,24 @@ class AgentAqmTest : public AgentHwTest {
           sendPackets,
           getAgentEnsemble(),
           masterLogicalInterfacePortIds()[0],
-          numPacketsToSend);
+          numPacketsToSend,
+          kQueueId,
+          thresholdPackets);
 
       AqmTestStats before{};
       extractAqmTestStats(
           beforePortStats, kQueueId, false /*useQueueStatsForAqm*/, before);
+      // Packets dequeued before TX actually stopped wait downstream of the
+      // queue and egress once TX is enabled. Count out packets at the queue
+      // so they are not mistaken for packets that were held in it.
+      const bool countQueueOutPackets =
+          asic->getSwitchType() != cfg::SwitchType::VOQ;
+      auto queueOutPackets = [&](const HwPortStats& portStats) -> uint64_t {
+        return portStats.queueOutPackets_()->at(kQueueId);
+      };
+      if (countQueueOutPackets) {
+        before.outPackets = queueOutPackets(beforePortStats);
+      }
 
       // For ECN all packets are sent out. For WRED, subtract the expected
       // drops and the same 10% slack verifyWredDroppedPacketCount allows.
@@ -613,6 +635,10 @@ class AgentAqmTest : public AgentHwTest {
             masterLogicalInterfacePortIds()[0],
             kQueueId,
             useQueueStatsForAqm);
+        if (countQueueOutPackets) {
+          aqmStats.outPackets = queueOutPackets(
+              getLatestPortStats(masterLogicalInterfacePortIds()[0]));
+        }
 
         outPackets = aqmStats.outPackets - before.outPackets;
         if (isEct(ecnCodePoint)) {
@@ -643,6 +669,10 @@ class AgentAqmTest : public AgentHwTest {
           masterLogicalInterfacePortIds()[0],
           kQueueId,
           useQueueStatsForAqm);
+      if (countQueueOutPackets) {
+        after.outPackets = queueOutPackets(
+            getLatestPortStats(masterLogicalInterfacePortIds()[0]));
+      }
       int64_t deltaOutPackets =
           static_cast<int64_t>(after.outPackets) - before.outPackets;
 

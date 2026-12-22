@@ -30519,12 +30519,6 @@
           "test_name_regex": "warm_boot.AgentCoppTest/1.CpuPortIpv6LinkLocalUcastIp$"
         },
         {
-          "test_name_regex": "AgentAqmEcnOnlyTest.verifyEcnThreshold$"
-        },
-        {
-          "test_name_regex": "AgentAqmEcnOnlyTest.verifyEcnTrafficNoDrop$"
-        },
-        {
           "test_name_regex": "AgentAqmTest.verifyWredThreshold$"
         },
         {
@@ -30535,9 +30529,6 @@
         },
         {
           "test_name_regex": "AgentPacketFloodTest.*$"
-        },
-        {
-          "test_name_regex": "AgentWatermarkTest.VerifyQueueWatermarkAccuracy$"
         },
         {
           "test_name_regex": "AgentMacSwLearningModeTest.VerifyDefaultSwAgingForPort$"
@@ -31046,12 +31037,6 @@
           "test_name_regex": "warm_boot.AgentCoppTest/1.CpuPortIpv6LinkLocalUcastIp$"
         },
         {
-          "test_name_regex": "AgentAqmEcnOnlyTest.verifyEcnThreshold$"
-        },
-        {
-          "test_name_regex": "AgentAqmEcnOnlyTest.verifyEcnTrafficNoDrop$"
-        },
-        {
           "test_name_regex": "AgentAqmTest.verifyWredThreshold$"
         },
         {
@@ -31062,9 +31047,6 @@
         },
         {
           "test_name_regex": "AgentPacketFloodTest.*$"
-        },
-        {
-          "test_name_regex": "AgentWatermarkTest.VerifyQueueWatermarkAccuracy$"
         },
         {
           "test_name_regex": "AgentMacSwLearningModeTest.VerifyDefaultSwAgingForPort$"

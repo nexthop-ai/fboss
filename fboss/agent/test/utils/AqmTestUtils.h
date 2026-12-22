@@ -48,16 +48,27 @@ uint32_t getQueueLimitBytes(
     std::optional<cfg::MMUScalingFactor> queueScalingFactor);
 
 /*
- * TX ENABLE function from vendors sometimes will end up sending some packets
- * before it can disable further transmits. In cases where we need the queue
- * to build up to a specific number of packets, need to account for the packets
- * if any that gets TXed after TX is disabled and send that many packets again.
+ * Disables TX on the port and leaves numPackets sitting in the egress queue.
+ *
+ * Disabling TX does not stop dequeuing on every ASIC. Some send a few packets
+ * before TX stops; on others (TH4 and later) TX disable only stalls the MAC,
+ * and the MMU keeps dequeuing into the buffers between it and the MAC until
+ * they fill, which takes hundreds of small packets. With queueId, packets
+ * that left that queue are counted as gone and sent again, so the queue
+ * really holds numPackets. Without it, only packets that left the port are
+ * counted.
+ *
+ * With aqmThresholdPackets, the queue is filled to that many packets and
+ * given time for the AQM average queue size to catch up before the rest are
+ * sent, so every packet above the threshold sees it crossed.
  */
 HwPortStats sendPacketsWithQueueBuildup(
     std::function<void(PortID port, int numPacketsToSend)> sendPktsFn,
     TestEnsembleIf* ensemble,
     PortID port,
-    int numPackets);
+    int numPackets,
+    std::optional<int> queueId = std::nullopt,
+    std::optional<int> aqmThresholdPackets = std::nullopt);
 
 } // namespace utility
 

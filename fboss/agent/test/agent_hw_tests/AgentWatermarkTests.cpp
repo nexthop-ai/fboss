@@ -569,7 +569,8 @@ TEST_F(AgentWatermarkTest, VerifyQueueWatermarkAccuracy) {
           sendPackets,
           getAgentEnsemble(),
           masterLogicalInterfacePortIds()[0],
-          kNumberOfPacketsToSend);
+          kNumberOfPacketsToSend,
+          kQueueId);
 
       uint64_t expectedWatermarkBytes;
       uint64_t roundedWatermarkBytes;

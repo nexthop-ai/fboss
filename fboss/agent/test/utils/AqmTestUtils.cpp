@@ -10,8 +10,10 @@
 
 #include "fboss/agent/test/utils/AqmTestUtils.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
-#include <tuple>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -214,14 +216,21 @@ HwPortStats sendPacketsWithQueueBuildup(
     std::function<void(PortID port, int numPacketsToSend)> sendPktsFn,
     TestEnsembleIf* ensemble,
     PortID port,
-    int numPackets) {
-  auto getOutPackets = [&](const HwPortStats& stats) -> int64_t {
+    int numPackets,
+    std::optional<int> queueId,
+    std::optional<int> aqmThresholdPackets) {
+  auto getPortOutPackets = [&](const HwPortStats& stats) -> int64_t {
     return *stats.outUnicastPkts_() + *stats.outMulticastPkts_() +
         *stats.outBroadcastPkts_();
   };
-  auto getOutPacketDelta = [&](const HwPortStats& after,
-                               const HwPortStats& before) -> int64_t {
-    return getOutPackets(after) - getOutPackets(before);
+  // Packets that are no longer in the queue being built up.
+  auto getDrainedPackets = [&](const HwPortStats& stats) -> int64_t {
+    if (!queueId.has_value()) {
+      return getPortOutPackets(stats);
+    }
+    const auto& queueOut = *stats.queueOutPackets_();
+    auto it = queueOut.find(*queueId);
+    return it == queueOut.end() ? 0 : it->second;
   };
   // TODO(T222156403): Move getLatestPortStats retry logic from AgentHwTest to
   // AgentEnsemble. This retry logic won't be needed once the same logic is
@@ -242,55 +251,108 @@ HwPortStats sendPacketsWithQueueBuildup(
         " fetch port stats");
     return portStats;
   };
+  // Stats timestamps are in seconds. A sample is only trusted if it was
+  // collected in a later second than the last send.
+  auto nowSeconds = []() -> int64_t {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+  };
   const HwPortStats statsAtStart = getLatestPortStats(port);
   HwPortStats prevStats = statsAtStart;
   // Disable TX to allow queue to build up
   utility::setCreditWatchdogAndPortTx(ensemble, port, false);
-  // Start by sending half the number of packets. Note that though TX is
-  // disabled, some packets will leak through due to some credits being
-  // available and the leak is different for different ASICs.
-  sendPktsFn(port, numPackets / 2);
-  int totalPacketsSent = numPackets / 2;
-
-  auto getStatsIncrement = [&]() {
-    const HwPortStats newStats = getLatestPortStats(port);
-    int64_t netOut = getOutPacketDelta(newStats, statsAtStart);
-    int64_t newOut = getOutPacketDelta(newStats, prevStats);
-    prevStats = newStats;
-    return std::pair(netOut, newOut);
-  };
+  // Prefill in batches. Though TX is disabled, some packets leave the queue
+  // before dequeuing stops; how many depends on the ASIC.
+  int batchSize = numPackets / 2;
+  if (aqmThresholdPackets.has_value()) {
+    batchSize = std::min(batchSize, *aqmThresholdPackets);
+  }
+  sendPktsFn(port, batchSize);
+  int totalPacketsSent = batchSize;
+  int64_t lastSendSeconds = nowSeconds();
 
   int64_t netOutPackets{0};
   int64_t newOutPackets{0};
-  const int kNumRetries{10};
+  int64_t newPortOutPackets{0};
+  bool freshStats{false};
+  const int kNumRetries{30};
+  // Without a leak, the loop waits this many retries before moving on.
+  const int kZeroLeakRetries{10};
+  const int kMaxRetries =
+      kNumRetries * facebook::fboss::withRetriesMultiplier();
   int retries{0};
   WITH_RETRIES_N_TIMED(kNumRetries, std::chrono::milliseconds(1000), {
     retries++;
-    std::tie(netOutPackets, newOutPackets) = getStatsIncrement();
-    if (netOutPackets == totalPacketsSent) {
-      // TX is not disabled yet, needs more packet TX to get to the point
-      // of running out of initial credits before TX is stopped!
-      sendPktsFn(port, numPackets / 2);
-      totalPacketsSent += numPackets / 2;
+    const HwPortStats newStats = getLatestPortStats(port);
+    // Stats are a cached snapshot; only a newer one shows whether the
+    // counters have stopped moving.
+    freshStats = *newStats.timestamp_() > lastSendSeconds &&
+        *newStats.timestamp_() > *prevStats.timestamp_();
+    netOutPackets =
+        getDrainedPackets(newStats) - getDrainedPackets(statsAtStart);
+    newOutPackets = getDrainedPackets(newStats) - getDrainedPackets(prevStats);
+    newPortOutPackets =
+        getPortOutPackets(newStats) - getPortOutPackets(prevStats);
+    prevStats = newStats;
+    if (freshStats && netOutPackets == totalPacketsSent) {
+      // Everything sent so far has left the queue: dequeuing has not stopped
+      // yet. A new batch only goes out once the queue is empty, so the queue
+      // never holds more than one batch. Batches no larger than the AQM
+      // threshold keep it below the threshold, so no batch packet is marked
+      // or dropped, and the packets still held when dequeuing stops sit at
+      // the front of the queue where the test expects unmarked packets.
+      if (retries < kMaxRetries) {
+        sendPktsFn(port, batchSize);
+        totalPacketsSent += batchSize;
+        lastSendSeconds = nowSeconds();
+        freshStats = false;
+      } else {
+        XLOG(ERR) << "Queue " << (queueId.has_value() ? *queueId : -1)
+                  << " on port " << port << " never held packets: all "
+                  << totalPacketsSent
+                  << " sent left it with TX disabled. Dequeuing did not stop.";
+      }
     }
+<<<<<<< HEAD
     // Wait for the port to start sending out packets for any leaks from
     // residual credits. Tomahawk3 does not always have residual credits so
     // allow the test to continue after all the retries are exhausted.
     EXPECT_EVENTUALLY_TRUE(netOutPackets > 0 || retries == kNumRetries);
     // Check if the number of packets sent out of the switch is less than the
     // number of packets that were sent to it to verify that the queue is built.
+=======
+    EXPECT_EVENTUALLY_TRUE(freshStats);
+    // Wait for any packets that leave the queue before dequeuing stops.
+    // Tomahawk3 does not always leak any, so allow the test to continue after
+    // all the retries are exhausted.
+    EXPECT_EVENTUALLY_TRUE(
+        netOutPackets > 0 ||
+        retries >= kZeroLeakRetries * facebook::fboss::withRetriesMultiplier());
+    // Some packets are still in the queue, so it has built up.
+>>>>>>> ffae523664 (NO-NOS: Fix ECN threshold tests on TH6 by filling to the AQM threshold before the burst (#3489))
     EXPECT_EVENTUALLY_LT(netOutPackets, totalPacketsSent);
-    // TX disable is in effect once we see that no more packets are
-    // getting transmitted.
+    // Dequeuing and port TX have both stopped.
     EXPECT_EVENTUALLY_EQ(newOutPackets, 0);
+    EXPECT_EVENTUALLY_EQ(newPortOutPackets, 0);
   });
   const HwPortStats kStatsWithTxDisabled = prevStats;
 
-  XLOG(DBG3) << "Number of packets TXed with TX disable set is "
-             << netOutPackets;
-  // TXed packets dont contribute to queue build up. Resend the number of
-  // packets that got transmitted to ensure numPackets are in the queue.
+  XLOG(DBG3) << "Packets that left the queue with TX disabled: "
+             << netOutPackets << " of " << totalPacketsSent << " sent";
+  // Packets that left the queue do not contribute to the build up. Send
+  // enough again so that numPackets are in the queue.
   int queuedPackets = totalPacketsSent - netOutPackets;
+  if (aqmThresholdPackets.has_value() && queuedPackets < *aqmThresholdPackets &&
+      *aqmThresholdPackets < numPackets) {
+    // AQM decides at enqueue, against an average queue size that is
+    // refreshed periodically. In one burst across the threshold, every packet
+    // sees the pre-burst average and few or none are marked. Fill to the
+    // threshold, let the average catch up, then send the rest.
+    sendPktsFn(port, *aqmThresholdPackets - queuedPackets);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    queuedPackets = *aqmThresholdPackets;
+  }
   if (queuedPackets < numPackets) {
     sendPktsFn(port, numPackets - queuedPackets);
   }
