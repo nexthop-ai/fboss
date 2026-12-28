@@ -43936,6 +43936,15 @@
           "test_name_regex": "AgentAqmEcnOnlyTest.verifyEcnTrafficNoDrop$"
         },
         {
+<<<<<<< HEAD
+=======
+          "test_name_regex": "AgentAqmTest.verifyTailDropsNotCountedAsWredDrops$"
+        },
+        {
+          "test_name_regex": "AgentFlowLabelBlackholingTest.V6FlowLabelSweepEgressesAllPackets$"
+        },
+        {
+>>>>>>> fb733d54c0 (NOS-24324: [agent] Check that tail drops are not counted as WRED drops (#3519))
           "test_name_regex": "AgentCoppTest/[01].DstIpNetworkControlDscpToHighPriQ$"
         },
         {

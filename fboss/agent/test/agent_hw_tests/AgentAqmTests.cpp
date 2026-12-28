@@ -881,6 +881,62 @@ class AgentAqmTest : public AgentHwTest {
     verifyAcrossWarmBoots(setup, verify);
   }
 
+  void runTailDropsNotCountedAsWredDropsTest() {
+    // No AQM config, so this queue can only tail drop.
+    const int queueId =
+        utility::getOlympicQueueId(utility::OlympicQueueType::BRONZE);
+
+    auto setup = [&]() {
+      const AgentEnsemble& ensemble = *getAgentEnsemble();
+      cfg::SwitchConfig config = initialConfig(ensemble);
+      const auto asics = ensemble.getL3Asics();
+      const HwAsic* asic = checkSameAndGetAsicForTesting(asics);
+      if (asic->isSupported(HwAsic::Feature::L3_QOS)) {
+        utility::addOlympicQueueConfig(&config, asics);
+      }
+      if (asic->isSupported(HwAsic::Feature::BUFFER_POOL) &&
+          asic->scalingFactorBasedDynamicThresholdSupported()) {
+        // Keep the queue limit small so that few packets are needed to exceed
+        // it.
+        for (auto& queue : config.portQueueConfigs()["queue_config"]) {
+          if (*queue.id() == queueId) {
+            queue.scalingFactor() = cfg::MMUScalingFactor::ONE_16TH;
+          }
+        }
+      }
+      applyNewConfig(config);
+      setupEcmpTraffic();
+    };
+
+    auto verify = [&]() {
+      constexpr int kNumPacketsToSend{1000};
+      const PortID portId = masterLogicalInterfacePortIds()[0];
+      const HwPortStats beforeStats = getLatestPortStats(portId);
+      // Packets keep looping, so sending more only makes the queue deeper until
+      // it tail drops.
+      WITH_RETRIES({
+        sendPkts(
+            utility::kOlympicQueueToDscp().at(queueId).front(),
+            kNotECT,
+            kNumPacketsToSend);
+        const HwPortStats afterStats = getLatestPortStats(portId);
+        const int64_t queueDrops =
+            afterStats.queueOutDiscardPackets_()->at(queueId) -
+            beforeStats.queueOutDiscardPackets_()->at(queueId);
+        const int64_t wredDrops =
+            afterStats.queueWredDroppedPackets_()->at(queueId) -
+            beforeStats.queueWredDroppedPackets_()->at(queueId);
+        XLOG(DBG0) << "Queue without WRED: " << queueId
+                   << ", total drops: " << queueDrops
+                   << ", WRED drops: " << wredDrops;
+        EXPECT_EVENTUALLY_GT(queueDrops, 0);
+        EXPECT_EQ(wredDrops, 0) << "Tail drops counted as WRED drops";
+      });
+    };
+
+    verifyAcrossWarmBoots(setup, verify);
+  }
+
   void runEcnTrafficNoDropTest() {
     constexpr int kThresholdBytes{utility::kQueueConfigAqmsEcnThresholdMinMax};
     std::optional<cfg::MMUScalingFactor> scalingFactor{std::nullopt};
@@ -1132,6 +1188,10 @@ TEST_F(AgentAqmTest, verifyWredThreshold) {
 
 TEST_F(AgentAqmTest, verifyPerQueueWredDropStats) {
   runPerQueueWredDropStatsTest();
+}
+
+TEST_F(AgentAqmTest, verifyTailDropsNotCountedAsWredDrops) {
+  runTailDropsNotCountedAsWredDropsTest();
 }
 
 TEST_F(AgentAqmEcnOnlyTest, verifyEcnTrafficNoDrop) {
