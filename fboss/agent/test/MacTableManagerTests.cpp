@@ -468,6 +468,38 @@ TEST_F(MacTableManagerTest, MacLimitIgnoresRelearnOfKnownMac) {
   EXPECT_EQ(dynamicMacsOnPort(), 2);
 }
 
+// A static MAC seen on a port that is at its limit must not disable the port.
+TEST_F(MacTableManagerTest, StaticMacOnOtherPortIgnored) {
+  const PortDescriptor kOwner{PortID(2)};
+  enablePortWithMacLimit(1);
+  getSw()->updateStateBlocking("add static MAC", [&](const auto& state) {
+    return MacTableUtils::updateOrAddStaticEntry(
+        state, kOwner, kVlan(), kMacAddress());
+  });
+  triggerMacBulkLearnedCb({MacAddress("02:00:00:00:00:01")});
+  ASSERT_EQ(dynamicMacsOnPort(), 1);
+  const auto dropsBefore = limitDrops();
+  const auto disablesBefore = errorDisables();
+
+  triggerMacLearnedCb();
+
+  auto node = getSw()
+                  ->getState()
+                  ->getVlans()
+                  ->getNode(kVlan())
+                  ->getMacTable()
+                  ->getMacIf(kMacAddress());
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->getPort(), kOwner);
+  EXPECT_EQ(node->getType(), MacEntryType::STATIC_ENTRY);
+  EXPECT_EQ(getPort()->getAdminState(), cfg::PortState::ENABLED);
+  EXPECT_FALSE(
+      getPort()->hasError(PortError::ERROR_DISABLE_MAC_LIMIT_EXCEEDED));
+  EXPECT_EQ(dynamicMacsOnPort(), 1);
+  EXPECT_EQ(limitDrops(), dropsBefore);
+  EXPECT_EQ(errorDisables(), disablesBefore);
+}
+
 TEST_F(MacTableManagerTest, MacLimitAgedMacFreesRoomForNewMac) {
   const MacAddress kMac1{"02:00:00:00:00:01"};
   enablePortWithMacLimit(2);

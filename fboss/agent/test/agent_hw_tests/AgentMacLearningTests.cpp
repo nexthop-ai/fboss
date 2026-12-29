@@ -1207,10 +1207,12 @@ class AgentMacLearningMacMoveTest : public AgentMacLearningTest {
           getSw()->getScopeResolver()->scope(portDescr.phyPortID()).switchId();
       auto asic = getSw()->getHwAsicTable()->getHwAsic(switchId);
 
-      // When MAC Moves from port1 to port2, we get DELETE on port1 and ADD on
-      // port2
+      // When a MAC moves from port1 to port2, some SDKs report a single move,
+      // which is received as an ADD on port2. Others report a DELETE on port1
+      // and an ADD on port2.
       if (asic->getAsicType() == cfg::AsicType::ASIC_TYPE_EBRO ||
-          asic->getAsicType() == cfg::AsicType::ASIC_TYPE_P200) {
+          asic->getAsicType() == cfg::AsicType::ASIC_TYPE_P200 ||
+          asic->getAsicType() == cfg::AsicType::ASIC_TYPE_G202X) {
         // TODO: Remove this once EbroAsic properly generates a
         // MAC move event.
         verifyL2TableCallback(

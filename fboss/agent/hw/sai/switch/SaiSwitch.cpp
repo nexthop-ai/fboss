@@ -151,9 +151,10 @@ constexpr auto kExtOperStatusLatchWarmBootCaptureDelayMs = 1000;
 #endif
 /*
  * For the devices/SDK we use, the only events we should get (and process)
- * are LEARN and AGED.
- * Learning generates LEARN, aging generates AGED, while Mac move results in
- * DELETE followed by ADD.
+ * are LEARN, AGED and MOVE.
+ * Learning generates LEARN and aging generates AGED. A Mac move results in
+ * DELETE followed by ADD on some SDKs, and in a single MOVE carrying the new
+ * bridge port on others. MOVE is an ADD: it reprograms the entry on that port.
  * We ASSERT this explicitly via HW tests.
  */
 const std::map<sai_fdb_event_t, facebook::fboss::L2EntryUpdateType>
@@ -162,6 +163,8 @@ const std::map<sai_fdb_event_t, facebook::fboss::L2EntryUpdateType>
          facebook::fboss::L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_ADD},
         {SAI_FDB_EVENT_AGED,
          facebook::fboss::L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_DELETE},
+        {SAI_FDB_EVENT_MOVE,
+         facebook::fboss::L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_ADD},
 };
 
 std::string fdbEventToString(sai_fdb_event_t event) {
@@ -5426,10 +5429,11 @@ std::optional<L2Entry> SaiSwitch::getL2Entry(
   L2Entry::L2EntryType entryType{L2Entry::L2EntryType::L2_ENTRY_TYPE_PENDING};
   auto mac = fromSaiMacAddress(fdbEvent.fdbEntry.mac_address);
   switch (fdbEvent.eventType) {
-    // For learning events consider entry type as pending (else the
+    // For learning and move events consider entry type as pending (else the
     // fdb event should not have been punted to us)
     // For Aging events, consider the entry as already validated (programmed)
     case SAI_FDB_EVENT_LEARNED:
+    case SAI_FDB_EVENT_MOVE:
       if (platform_->getAsic()->isSupported(
               HwAsic::Feature::PENDING_L2_ENTRY)) {
         entryType = L2Entry::L2EntryType::L2_ENTRY_TYPE_PENDING;

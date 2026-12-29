@@ -11,6 +11,7 @@
 #pragma once
 
 #include "fboss/agent/FbossError.h"
+#include "fboss/agent/HwSwitchCallback.h"
 #include "fboss/agent/SwitchIdScopeResolver.h"
 #include "fboss/agent/hw/sai/api/SaiApiTable.h"
 #include "fboss/agent/hw/sai/fake/FakeSai.h"
@@ -262,6 +263,8 @@ class ManagerTestBase : public ::testing::Test {
 
   std::shared_ptr<FakeSai> fs;
   std::unique_ptr<SaiPlatform> saiPlatform;
+  // Set before SetUp() to receive the callbacks from SaiSwitch.
+  HwSwitchCallback* hwSwitchCallback{nullptr};
   std::shared_ptr<SaiApiTable> saiApiTable;
   std::unique_ptr<ConcurrentIndices> concurrentIndices;
   SaiStore* saiStore{nullptr};

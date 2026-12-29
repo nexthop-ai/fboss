@@ -77,6 +77,18 @@ std::shared_ptr<SwitchState> MacTableManager::learnMac(
         state, l2Entry, L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_ADD);
   };
   const auto& port = l2Entry.getPort();
+  // Some SDKs also report a move when a static MAC is seen on another port. The
+  // config or the neighbor that owns the entry decides its port. Checked before
+  // the MAC limit, so that such a report can't error-disable the port.
+  if (auto vlan = state->getVlans()->getNodeIf(l2Entry.getVlanID())) {
+    auto existing = vlan->getMacTable()->getMacIf(l2Entry.getMac());
+    if (existing && existing->getType() == MacEntryType::STATIC_ENTRY &&
+        existing->getPort() != port) {
+      XLOG_EVERY_MS(DBG2, 5000) << "Ignoring learn of " << l2Entry.str()
+                                << " for static MAC entry: " << existing->str();
+      return nullptr;
+    }
+  }
   // The port may have left the VLAN after the HW learnt the MAC.
   if (!MacTableUtils::getPortVlans(state, port).contains(l2Entry.getVlanID())) {
     XLOG_EVERY_MS(DBG2, 5000)

@@ -44005,9 +44005,6 @@
           "test_name_regex": "AgentAccessPolicyPortBoundControlPlaneTest.ControlPlanePunt$"
         },
         {
-          "test_name_regex": "AgentMacLearningMacMoveTest.*$"
-        },
-        {
           "test_name_regex": "AgentMacLearningBatchEntriesTest.*$"
         },
         {

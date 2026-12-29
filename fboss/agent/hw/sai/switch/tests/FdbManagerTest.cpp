@@ -7,6 +7,13 @@
  *  of patent rights can be found in the PATENTS file in the same directory.
  *
  */
+<<<<<<< HEAD
+=======
+#include "fboss/agent/FbossError.h"
+#include "fboss/agent/HwSwitchCallback.h"
+#include "fboss/agent/RxPacket.h"
+#include "fboss/agent/hw/sai/switch/ConcurrentIndices.h"
+>>>>>>> 6a5d4c43f5 (NOS-25745: Handle SAI FDB move events in software MAC learning (#3507))
 #include "fboss/agent/hw/sai/switch/SaiBridgeManager.h"
 #include "fboss/agent/hw/sai/switch/SaiFdbManager.h"
 #include "fboss/agent/hw/sai/switch/SaiPortManager.h"
@@ -21,9 +28,19 @@
 #include "fboss/agent/state/Vlan.h"
 #include "fboss/agent/types.h"
 
+#include <folly/synchronization/Baton.h>
 #include <gflags/gflags.h>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+<<<<<<< HEAD
+=======
+#include <algorithm>
+#include <chrono>
+#include <optional>
+#include <utility>
+
+>>>>>>> 6a5d4c43f5 (NOS-25745: Handle SAI FDB move events in software MAC learning (#3507))
 using namespace facebook::fboss;
 
 DECLARE_uint32(fake_sai_fdb_table_size);
@@ -338,4 +355,129 @@ TEST_F(FdbManagerStaticFdbEvictTest, staticEntryEvictsDynamicOnFullTable) {
 
   EXPECT_TRUE(isInHw(kStatic));
   EXPECT_NE(isInHw(kDynamic1), isInHw(kDynamic2));
+}
+
+namespace {
+class MockHwSwitchCallback : public HwSwitchCallback {
+ public:
+  MOCK_METHOD(
+      void,
+      packetReceived,
+      (std::unique_ptr<RxPacket>),
+      (noexcept, override));
+  MOCK_METHOD(
+      void,
+      linkStateChanged,
+      (PortID,
+       bool,
+       cfg::PortType,
+       std::optional<phy::LinkFaultStatus>,
+       std::optional<AggregatePortID>),
+      (override));
+  MOCK_METHOD(
+      void,
+      linkActiveStateChangedOrFwIsolated,
+      ((const std::map<PortID, bool>&), bool, const std::optional<uint32_t>&),
+      (override));
+  MOCK_METHOD(
+      void,
+      linkAdminStateChangedByFw,
+      (const std::vector<int32_t>&),
+      (override));
+  MOCK_METHOD(
+      void,
+      linkConnectivityChanged,
+      ((const std::map<PortID, multiswitch::FabricConnectivityDelta>&)),
+      (override));
+  MOCK_METHOD(
+      void,
+      switchReachabilityChanged,
+      (const SwitchID, (const std::map<SwitchID, std::set<PortID>>&)),
+      (override));
+  MOCK_METHOD(
+      void,
+      l2LearningUpdateReceived,
+      (L2Entry, L2EntryUpdateType),
+      (override));
+  MOCK_METHOD(void, exitFatal, (), (const, noexcept, override));
+  MOCK_METHOD(
+      void,
+      pfcWatchdogStateChanged,
+      (const PortID&, const bool),
+      (override));
+  MOCK_METHOD(
+      void,
+      registerStateObserver,
+      (StateObserver*, const std::string&),
+      (override));
+  MOCK_METHOD(void, unregisterStateObserver, (StateObserver*), (override));
+};
+} // namespace
+
+class FdbEventTest : public FdbManagerTest {
+ public:
+  void SetUp() override {
+    hwSwitchCallback = &callback;
+    FdbManagerTest::SetUp();
+    saiManagerTable->bridgeManager().setL2LearningMode(
+        cfg::L2LearningMode::SOFTWARE);
+    saiSwitch()->switchRunStateChanged(SwitchRunState::CONFIGURED);
+  }
+
+  SaiSwitch* saiSwitch() const {
+    return static_cast<SaiSwitch*>(saiPlatform->getHwSwitch());
+  }
+
+  // Sends one FDB event for kMac() on the port and returns the L2 update that
+  // SaiSwitch reports for it.
+  std::optional<std::pair<L2Entry, L2EntryUpdateType>> sendFdbEvent(
+      sai_fdb_event_t event,
+      PortID port) {
+    std::optional<std::pair<L2Entry, L2EntryUpdateType>> update;
+    folly::Baton<> received;
+    EXPECT_CALL(callback, l2LearningUpdateReceived(testing::_, testing::_))
+        .WillOnce([&](L2Entry entry, L2EntryUpdateType type) {
+          update.emplace(std::move(entry), type);
+          received.post();
+        });
+
+    sai_attribute_t attr{};
+    attr.id = SAI_FDB_ENTRY_ATTR_BRIDGE_PORT_ID;
+    attr.value.oid = saiManagerTable->portManager()
+                         .getPortHandle(port)
+                         ->bridgePort->adapterKey();
+    sai_fdb_event_notification_data_t data{};
+    data.event_type = event;
+    toSaiMacAddress(kMac(), data.fdb_entry.mac_address);
+    data.attr_count = 1;
+    data.attr = &attr;
+    saiSwitch()->fdbEventCallback(1, &data);
+
+    EXPECT_TRUE(received.try_wait_for(std::chrono::seconds(10)));
+    testing::Mock::VerifyAndClearExpectations(&callback);
+    return update;
+  }
+
+  testing::NiceMock<MockHwSwitchCallback> callback;
+};
+
+// A move is reported as an add on the new port, same as a learn.
+TEST_F(FdbEventTest, learnThenMove) {
+  const auto learnType =
+      saiPlatform->getAsic()->isSupported(HwAsic::Feature::PENDING_L2_ENTRY)
+      ? L2Entry::L2EntryType::L2_ENTRY_TYPE_PENDING
+      : L2Entry::L2EntryType::L2_ENTRY_TYPE_VALIDATED;
+  const std::vector<std::pair<sai_fdb_event_t, const TestInterface*>> kEvents{
+      {SAI_FDB_EVENT_LEARNED, &testInterfaces[1]},
+      {SAI_FDB_EVENT_MOVE, &testInterfaces[2]}};
+  for (const auto& [event, intf] : kEvents) {
+    const PortID port(intf->remoteHosts[0].port.id);
+    auto update = sendFdbEvent(event, port);
+    ASSERT_TRUE(update.has_value());
+    EXPECT_EQ(update->second, L2EntryUpdateType::L2_ENTRY_UPDATE_TYPE_ADD);
+    EXPECT_EQ(update->first.getMac(), kMac());
+    EXPECT_EQ(update->first.getPort(), PortDescriptor(port));
+    EXPECT_EQ(update->first.getVlanID(), VlanID(intf->id));
+    EXPECT_EQ(update->first.getType(), learnType);
+  }
 }
